@@ -36,11 +36,18 @@ static OneWire oneWire(PIN_MAT_SENSOR);
 static DallasTemperature matSensor(&oneWire);
 #endif
 
-#if DEMO_MODE
-static ig::HeaterMachine machine(30UL * 1000, 10UL * 1000);
-#else
-static ig::HeaterMachine machine(600UL * 1000, 120UL * 1000);
+// 연속 작동 한도 / 휴식 시간 (초). config.h 에서 HEATER_MAX_RUN_SEC, HEATER_COOLDOWN_SEC 로 직접 정할 수 있다.
+#ifndef HEATER_MAX_RUN_SEC
+#define HEATER_MAX_RUN_SEC (DEMO_MODE ? 30 : 600)
 #endif
+#ifndef HEATER_COOLDOWN_SEC
+#define HEATER_COOLDOWN_SEC (DEMO_MODE ? 10 : 120)
+#endif
+// 열선을 켤 때 핀 레벨. 릴레이 모듈이 반대로(LOW 에서 켜짐) 동작하면 config.h 에서 LOW 로 바꾼다.
+#ifndef HEATER_ON_LEVEL
+#define HEATER_ON_LEVEL HIGH
+#endif
+static ig::HeaterMachine machine(HEATER_MAX_RUN_SEC * 1000UL, HEATER_COOLDOWN_SEC * 1000UL);
 
 static DHT dht(PIN_DHT, DHT22);
 
@@ -64,7 +71,10 @@ struct PendingCommand {
 static PendingCommand g_cmd;
 static SemaphoreHandle_t g_mutex;
 
-static void setHeater(bool on) { digitalWrite(PIN_HEATER, on ? HIGH : LOW); }
+static void setHeater(bool on) {
+  const int onLevel = HEATER_ON_LEVEL;
+  digitalWrite(PIN_HEATER, on ? onLevel : (onLevel == HIGH ? LOW : HIGH));
+}
 
 // ---------------------------------------------------------------- 센서
 
@@ -184,7 +194,9 @@ void setup() {
 
   Serial.begin(115200);
   Serial.println();
-  Serial.printf("IceGuard 시작 (장치 %s, %s 모드)\n", DEVICE_ID, DEMO_MODE ? "시연" : "실사용");
+  Serial.printf("IceGuard 시작 (장치 %s, 열선 핀 %d, DHT 핀 %d)\n", DEVICE_ID, PIN_HEATER, PIN_DHT);
+  Serial.printf("  켜짐 <= %.1f℃ & 습도 >= %.0f%%, 꺼짐 >= %.1f℃, 연속 %d초 / 휴식 %d초\n", IG_DANGER_TEMP_C, IG_HUM_MIN_PCT,
+                IG_OFF_TEMP_C, HEATER_MAX_RUN_SEC, HEATER_COOLDOWN_SEC);
 
   dht.begin();
 #if MAT_SENSOR_ENABLED

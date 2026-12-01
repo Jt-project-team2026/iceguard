@@ -6,6 +6,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+// 임계값은 config.h 에서 바꿀 수 있다. (기본값 = docs/state-machine.md)
+#ifndef IG_DANGER_TEMP_C
+#define IG_DANGER_TEMP_C 2.0f   // 위험 / 열선 켜짐: 이 온도 이하
+#endif
+#ifndef IG_CAUTION_TEMP_C
+#define IG_CAUTION_TEMP_C 5.0f  // 주의: 이 온도 이하
+#endif
+#ifndef IG_HUM_MIN_PCT
+#define IG_HUM_MIN_PCT 70.0f    // 결빙 위험 습도: 이 습도 이상 (0 으로 두면 온도만 본다)
+#endif
+#ifndef IG_OFF_TEMP_C
+#define IG_OFF_TEMP_C 5.0f      // 열선 꺼짐: 이 온도 이상 (켜짐 온도보다 높게 둬야 딸깍거리지 않는다)
+#endif
+
 namespace ig {
 
 enum class State : uint8_t { OFF, HEATING, COOLDOWN, FAULT };
@@ -16,8 +30,8 @@ enum class Mode : uint8_t { AUTO, FORCE_ON, FORCE_OFF };
 constexpr float MAT_LIMIT_C = 60.0f;  // 패드 온도 안전 한계
 
 inline Level levelOf(float temp, float hum) {
-  if (temp <= 2.0f && hum >= 70.0f) return Level::DANGER;
-  if (temp <= 5.0f && hum >= 70.0f) return Level::CAUTION;
+  if (temp <= IG_DANGER_TEMP_C && hum >= IG_HUM_MIN_PCT) return Level::DANGER;
+  if (temp <= IG_CAUTION_TEMP_C && hum >= IG_HUM_MIN_PCT) return Level::CAUTION;
   return Level::SAFE;
 }
 
@@ -99,10 +113,10 @@ class HeaterMachine {
         if (sensorOk) go(State::OFF, nowMs);
         break;
       case State::OFF:
-        if (forcedOn || (!forcedOff && temp <= 2.0f && hum >= 70.0f)) go(State::HEATING, nowMs);
+        if (forcedOn || (!forcedOff && temp <= IG_DANGER_TEMP_C && hum >= IG_HUM_MIN_PCT)) go(State::HEATING, nowMs);
         break;
       case State::HEATING:
-        if (forcedOff || (!forcedOn && temp >= 5.0f)) go(State::OFF, nowMs);
+        if (forcedOff || (!forcedOn && temp >= IG_OFF_TEMP_C)) go(State::OFF, nowMs);
         else if (nowMs - since_ >= maxRunMs_) go(State::COOLDOWN, nowMs);
         break;
       case State::COOLDOWN:
